@@ -8,7 +8,7 @@ import type { ProtocolSnapshot } from "@stability-nexus/gluon-ergo-sdk";
 
 export type AdjustPegPhase = "idle" | "signing" | "waiting" | "timeout";
 
-export type AdjustPegAction = "adjust" | "recheck" | "none";
+export type AdjustPegAction = "adjust" | "recheck" | "connect" | "none";
 
 export interface AdjustPegStateInput {
   snapshot?: ProtocolSnapshot;
@@ -20,6 +20,8 @@ export interface AdjustPegStateInput {
   phase: AdjustPegPhase;
   stepsDone: number;
   remainingSteps?: number;
+  /** Shows the panel and enables the button even when the reactor is healthy (URL flag `forceAdjustPeg=true`). */
+  force?: boolean;
 }
 
 export interface AdjustPegState {
@@ -33,21 +35,25 @@ export interface AdjustPegState {
  * Computes visibility, button disabled status, label text, and action type for Adjust Peg.
  *
  * Precedence Order (when visible):
- * 1.  !connected || !walletReady: "Connect wallet (top bar)" (disabled, "none")
+ * 1.  !connected || !walletReady: "Connect Wallet" (enabled, "connect": opens the wallet connection drawer)
  * 1b. networkBlocked: "Wrong network" (disabled, "none")
  * 2.  phase === "signing": "Waiting for your wallet…" (disabled, "none")
  * 3.  phase === "waiting": "Waiting for the network…" (disabled, "none")
  * 4.  phase === "timeout": "Check again" (enabled, "recheck")
  * 5.  error || status === "error": "Waiting for the network…" (disabled, "none")
  * 6.  snapshot.oracleAge >= 35: "Waiting for the next oracle update…" (disabled, "none")
- * 7.  !remainingSteps || remainingSteps === 0: "Checking…" (disabled, "none")
+ * 7.  !remainingSteps || remainingSteps === 0: "Checking…" (disabled, "none");
+ *     with force: "Adjust peg (forced)" (enabled, "adjust")
  * 8.  Otherwise: "Adjust peg (step ${stepsDone + 1} of ${stepsDone + remainingSteps})" (enabled, "adjust")
+ *
+ * The panel is visible when the snapshot is unhealthy, or when `force` is set and a snapshot exists.
  *
  * @param input - Current snapshot, wallet connection, network, and execution phase.
  * @returns Evaluated AdjustPegState object.
  */
 export function getAdjustPegState(input: AdjustPegStateInput): AdjustPegState {
-  const visible = input.snapshot !== undefined && input.snapshot.healthy === false;
+  const visible =
+    input.snapshot !== undefined && (input.snapshot.healthy === false || input.force === true);
 
   if (!visible) {
     return {
@@ -62,9 +68,9 @@ export function getAdjustPegState(input: AdjustPegStateInput): AdjustPegState {
   if (!input.connected || !input.walletReady) {
     return {
       visible: true,
-      disabled: true,
-      label: "Connect wallet (top bar)",
-      action: "none",
+      disabled: false,
+      label: "Connect Wallet",
+      action: "connect",
     };
   }
 
@@ -130,6 +136,14 @@ export function getAdjustPegState(input: AdjustPegStateInput): AdjustPegState {
 
   // 7. Remaining steps not yet known or 0
   if (input.remainingSteps === undefined || input.remainingSteps === 0) {
+    if (input.force) {
+      return {
+        visible: true,
+        disabled: false,
+        label: "Adjust peg (forced)",
+        action: "adjust",
+      };
+    }
     return {
       visible: true,
       disabled: true,

@@ -1,12 +1,14 @@
 /**
  * @file index.tsx
- * @description Reactor dashboard page displaying ReactorHealth, GluonStats, VolumeChart,
- * ProtonAPYBadge, and GluonExplainer driven by GluonProvider.
+ * @description Reactor dashboard page displaying AdjustPegPanel (while the reactor is unhealthy),
+ * GluonStats, ProtonAPYBadge, historical charts, and GluonExplainer driven by GluonProvider.
  * @module pages/reactor
  */
 "use client";
 
 import PageLayout from "../layout";
+import { AdjustPegPanel } from "@/lib/components/blockchain/reactor/AdjustPegPanel";
+import { useNetworkGuard } from "@/lib/hooks/useNetworkGuard";
 import { GluonStats } from "@/lib/components/blocks/dashboard/GluonStats";
 import { ProtonAPYBadge } from "@/lib/components/blocks/dashboard/ProtonAPYBadge";
 import { GluonExplainer } from "@/lib/components/blocks/dashboard/GluonExplainer";
@@ -14,14 +16,12 @@ import { ReserveRatioChart } from "@/lib/components/blocks/dashboard/ReserveRati
 import { GaucYieldChart } from "@/lib/components/blocks/dashboard/GaucYieldChart";
 import { CumulativeFeesChart } from "@/lib/components/blocks/dashboard/CumulativeFeesChart";
 import { GaucLeverageChart } from "@/lib/components/blocks/dashboard/GaucLeverageChart";
-import { ReactorHealth } from "@/lib/components/blockchain/reactor/ReactorHealth";
 import { SEO } from "@/lib/components/layout/SEO";
 import { tokenConfig } from "@/config/tokenConfig";
-import { useGluon } from "@/lib/hooks/useGluon";
 import { motion } from "framer-motion";
 
 export default function ReactorDashboard() {
-  const { snapshot, deployment, status, error } = useGluon();
+  const { blocked: networkBlocked } = useNetworkGuard();
 
   return (
     <>
@@ -37,14 +37,8 @@ export default function ReactorDashboard() {
           transition={{ duration: 0.6, ease: "easeOut" }}
           className="space-y-6"
         >
-          <ReactorHealth
-            snapshot={snapshot}
-            deployment={deployment}
-            status={status}
-            error={error}
-          />
-
           <div className="flex flex-col gap-4">
+            <AdjustPegPanel networkBlocked={networkBlocked} />
             <GluonStats />
             <ProtonAPYBadge />
           </div>

@@ -11,8 +11,10 @@ import {
   formatDriftPercent,
   formatDriftRatio,
   formatErgPrice,
+  formatHealthStatusLabel,
   formatQPercent,
   isInBand,
+  reserveRatioGaugeState,
 } from "@/lib/functions/reactor/health";
 import { createFakeSnapshot } from "./fakeClient";
 import { syntheticGoldDeployment } from "./setup";
@@ -87,6 +89,65 @@ describe("health.ts pure bigint helpers", () => {
     expect(result.text).toBe("1 GAU targets 0.990 × (1g gold)");
     expect(result.text).not.toContain("USD");
     expect(result.text).not.toContain("1 USD");
+  });
+
+  it("reserveRatioGaugeState scales 0% to max(ratio, 200%), marks 102%-200% healthy, and handles missing/invalid", () => {
+    const mid = reserveRatioGaugeState(155);
+    expect(mid).toEqual({
+      valid: true,
+      valueText: "155%",
+      ariaValueNow: 155,
+      scaleMax: 200,
+      fillPercent: 77.5,
+      bandStartPercent: 51,
+      bandEndPercent: 100,
+      healthy: true,
+    });
+
+    // Above 200% the ratio itself becomes the upper bound: the bar is full and the band shrinks.
+    const high = reserveRatioGaugeState(350);
+    expect(high).toEqual({
+      valid: true,
+      valueText: "350%",
+      ariaValueNow: 350,
+      scaleMax: 350,
+      fillPercent: 100,
+      bandStartPercent: 29.14,
+      bandEndPercent: 57.14,
+      healthy: false,
+    });
+
+    const low = reserveRatioGaugeState(85);
+    expect(low.valid).toBe(true);
+    expect(low.valueText).toBe("85%");
+    expect(low.ariaValueNow).toBe(85);
+    expect(low.scaleMax).toBe(200);
+    expect(low.fillPercent).toBe(42.5);
+    expect(low.healthy).toBe(false);
+
+    expect(reserveRatioGaugeState(200).scaleMax).toBe(200);
+    expect(reserveRatioGaugeState(200).fillPercent).toBe(100);
+    expect(reserveRatioGaugeState(200.4).scaleMax).toBe(200);
+    expect(reserveRatioGaugeState(200.6).scaleMax).toBe(201);
+
+    expect(reserveRatioGaugeState(102).healthy).toBe(true);
+    expect(reserveRatioGaugeState(200).healthy).toBe(true);
+    expect(reserveRatioGaugeState(101).healthy).toBe(false);
+    expect(reserveRatioGaugeState(201).healthy).toBe(false);
+
+    for (const invalid of [undefined, null, Number.NaN, Infinity, -10, 0]) {
+      const state = reserveRatioGaugeState(invalid);
+      expect(state.valid).toBe(false);
+      expect(state.valueText).toBe("—");
+      expect(state.fillPercent).toBe(0);
+      expect(state.scaleMax).toBe(200);
+    }
+  });
+
+  it("formatHealthStatusLabel distinguishes Healthy, below 50%, and above 98%", () => {
+    expect(formatHealthStatusLabel(700_000_000n, true)).toBe("Healthy");
+    expect(formatHealthStatusLabel(450_000_000n, false)).toBe("Outside the healthy range (below 50%)");
+    expect(formatHealthStatusLabel(990_000_000n, false)).toBe("Outside the healthy range (above 98%)");
   });
 });
 
